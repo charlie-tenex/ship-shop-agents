@@ -2,7 +2,12 @@ import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWorkflowMetadata, getWritable } from "workflow";
 import { stepCountIs, tool, type ModelMessage, type Tool } from "ai";
 import { rankingCommand } from "../rank-products";
-import { analysisPlan, rateFilters, requiredDatasets } from "../analysis-plan";
+import {
+  analysisPlan,
+  rateQuestion,
+  rateFilters,
+  requiredDatasets,
+} from "../analysis-plan";
 import { inventoryIds, preference } from "../preferences";
 import type { StockEntry } from "../types";
 import { z } from "zod";
@@ -27,7 +32,8 @@ function dataset<I, O>(
     inputSchema: source.inputSchema,
     execute: async (input: I, options) => {
       const execute = source.execute!;
-      const result = await execute(normalize(input), options);
+      const filters = normalize(input);
+      const result = await execute(filters, options);
       if (
         !result ||
         typeof result !== "object" ||
@@ -40,9 +46,10 @@ function dataset<I, O>(
         "-" +
         options.toolCallId.replace(/[^a-zA-Z0-9_-]/g, "") +
         ".json";
-      await saveDataset(user, file, result);
+      await saveDataset(user, file, { ...result, filters });
       return {
         file,
+        filters,
         meta: "meta" in result ? result.meta : undefined,
         ...(showIds && {
           products: result.data.map(({ productId, product }: StockEntry) => ({
@@ -68,7 +75,18 @@ export async function adminFlow(messages: ModelMessage[]) {
   const memory = await openAnalysis(user);
   const showIds = inventoryIds(memory);
   const question = messages.at(-1)?.content;
-  const query = typeof question === "string" ? question : "";
+
+  const previous = messages
+    .slice(0, -1)
+    .flatMap((message) =>
+      message.role === "user" && typeof message.content === "string"
+        ? [message.content]
+        : [],
+    );
+  const query = rateQuestion(
+    typeof question === "string" ? question : "",
+    previous,
+  );
   const required = requiredDatasets(query);
   const command = rankingCommand(
     required.includes("getInventoryStock"),
@@ -103,7 +121,7 @@ export async function adminFlow(messages: ModelMessage[]) {
     Before answering, check the final response against relevant saved preferences, even for rankings and follow-ups.
     ${showIds ? "For every inventory report, include the exact productId beside each name, including in sales rankings." : ""}
     Fetch fresh data for each question. When multiple reads are needed, call all available required tools together. If a lookup or calculation fails, say which data is unavailable. Never treat missing data as zero or ask for uploaded exports.
-    For rankings fetch the entire relevant population (inventory limit 200, returns limit 500). Use lowStock=true only for low-stock requests. Identify products with the catalog. Use exact ISO date windows for related queries.
+    For rankings fetch the entire relevant population (inventory limit 200, returns limit 500). Use lowStock=true only for low-stock requests. Identify products with the catalog. Use exact ISO date windows for related queries. For return-rate comparisons fetch one sales and one returns file per requested period in the same step. Report each window separately. Never present an incomplete comparison as complete.
     Every back-office result contains a JSON file in your current directory with {data,meta}; samples may be incomplete.
     Use rankProducts for requested stock rankings and return rates. It executes a tested Python calculation in Sandbox. Answer from its output directly when sufficient. For other computations use bash with Python 3 standard library on these files for arithmetic, aggregates, sorting and joins. Never guess totals.
     For product return rates sum items[].quantity per productId and divide by sales unitsSold over the same window; exclude zero denominators and state the decision filter.

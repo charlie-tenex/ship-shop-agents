@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analysisPlan, rateFilters } from "./analysis-plan";
+import { analysisPlan, rateQuestion, rateFilters } from "./analysis-plan";
 
 const question =
   "Join inventory with sales for Nov 28 to Dec 28 2026 in Python. Which low-stock product sold most units?";
@@ -115,4 +115,50 @@ test("return rates use all decisions and statuses unless explicitly filtered", (
     limit: 500,
   });
   assert.deepEqual(rateFilters("latest returns", input), input);
+});
+
+test("follow-ups retain only relevant return filters and respect overrides", () => {
+  const history = ["Approved completed return rates for December"];
+  for (const next of ["Same return rates for November", "Same for November"]) {
+    const query = rateQuestion(next, history);
+    assert.deepEqual(rateFilters(query, {}), {
+      decision: "approved",
+      status: "completed",
+      limit: 500,
+    });
+    assert.deepEqual(
+      rateFilters(
+        rateQuestion("Same return rates, rejected instead", [...history, next]),
+        {},
+      ),
+      { decision: "rejected", status: "completed", limit: 500 },
+    );
+  }
+  for (const next of [
+    "Same return rates, all decisions and all statuses",
+    "Return rates for October",
+  ]) {
+    assert.deepEqual(
+      rateFilters(rateQuestion(next, history), {
+        decision: "approved",
+        status: "completed",
+      }),
+      { limit: 500 },
+    );
+  }
+  assert.deepEqual(
+    rateFilters(
+      rateQuestion("What about return rates for November?", [
+        "Pending tickets",
+      ]),
+      { status: "pending" },
+    ),
+    { limit: 500 },
+  );
+  assert.equal(
+    rateFilters("Compare approved and rejected return rates", {
+      decision: "rejected",
+    }).decision,
+    "rejected",
+  );
 });

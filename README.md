@@ -4,7 +4,7 @@ This Next.js storefront extends the Vercel certification starter. The robot in t
 
 ## Run locally
 
-Use Node.js 24 or 26, pnpm 11 or later, and a Vercel account with permission to create or link a project, AI Gateway credits and Sandbox.
+Use Node.js 24 or 26, Python 3 and Bash for ranking tests, pnpm 11 or later, and a Vercel account with permission to create or link a project, AI Gateway credits and Sandbox.
 
 ```sh
 pnpm install --frozen-lockfile

@@ -77,19 +77,45 @@ export function analysisPlan(question: string, results: Result[]) {
   return {};
 }
 
-// The model may default to approved or completed returns even when the
-// question asks for every decision. Apply only the requested restrictions.
+// Only carry scope through consecutive return-rate follow-ups.
+export function rateQuestion(question: string, previous: string[]) {
+  let report = "";
+  for (const text of [...previous, question]) {
+    const follows =
+      /\b(same|again|instead|as before|what about|how about)\b/i.test(text);
+    const rates = requiredDatasets(text).includes("getReturnsHistory");
+    if (
+      !follows ||
+      !report ||
+      (!rates &&
+        /\b(stock|inventory|tickets?|sales|remember|forget)\b/i.test(text))
+    ) {
+      report = rates ? text : "";
+      continue;
+    }
+    const decision = /\b(approved|rejected|needs[_ ]info|all decisions)\b/gi;
+    const status = /\b(pending|processing|completed|all statuses)\b/gi;
+    const inherited = [decision, status].flatMap((pattern) =>
+      text.match(pattern) ? [] : (report.match(pattern) ?? []),
+    );
+    report = [text, ...(rates ? [] : ["return rates"]), ...inherited].join(" ");
+  }
+  return report || question;
+}
+
 export function rateFilters<
   T extends { decision?: string; status?: string; limit?: number },
 >(question: string, input: T) {
   if (!requiredDatasets(question).includes("getReturnsHistory")) return input;
   const filters = { ...input, limit: 500 };
-  if (
-    /\ball decisions\b/i.test(question) ||
-    !/\b(approved|rejected|needs[_ ]info)\b/i.test(question)
-  )
+  const lower = question.toLowerCase();
+  const decisions = lower.match(/\b(approved|rejected|needs[_ ]info)\b/g) ?? [];
+  const statuses = lower.match(/\b(pending|processing|completed)\b/g) ?? [];
+  if (!decisions.length || /\ball decisions\b/.test(lower))
     delete filters.decision;
-  if (!/\b(pending|processing|completed)\b/i.test(question))
-    delete filters.status;
+  else if (decisions.length === 1)
+    filters.decision = decisions[0].replace(" ", "_");
+  if (!statuses.length || /\ball statuses\b/.test(lower)) delete filters.status;
+  else if (statuses.length === 1) filters.status = statuses[0];
   return filters;
 }
