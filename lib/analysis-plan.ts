@@ -1,7 +1,7 @@
 type Dataset = "getInventoryStock" | "getSalesAnalytics" | "getReturnsHistory";
 type Result = { toolName: string; output: unknown };
 
-function requiredDatasets(question: string): Dataset[] {
+export function requiredDatasets(question: string): Dataset[] {
   if (/\b(remember|recall|preference[s]?|save this|forget)\b/i.test(question))
     return [];
   const inventory = /\b(inventory|stock|stocked|stocklevels)\b/i.test(question);
@@ -56,17 +56,23 @@ export function analysisPlan(question: string, results: Result[]) {
         "remember",
       ] as const,
     };
-  const commands = results.filter((r) => r.toolName === "bash");
-  const succeeded = commands.some(
-    ({ output }) =>
-      !!output &&
-      typeof output === "object" &&
-      "exitCode" in output &&
-      output.exitCode === 0,
-  );
-  if (required.length && !succeeded) {
-    if (commands.length >= 3) return { toolChoice: "none" as const };
-    return { toolChoice: { type: "tool" as const, toolName: "bash" as const } };
+  if (required.length) {
+    const report = results.find((r) => r.toolName === "rankProducts");
+    if (!report)
+      return {
+        toolChoice: {
+          type: "tool" as const,
+          toolName: "rankProducts" as const,
+        },
+      };
+    const output = report.output;
+    if (
+      !output ||
+      typeof output !== "object" ||
+      !("exitCode" in output) ||
+      output.exitCode !== 0
+    )
+      return { toolChoice: "none" as const };
   }
   return {};
 }

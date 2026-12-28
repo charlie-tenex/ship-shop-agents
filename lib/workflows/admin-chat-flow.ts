@@ -1,7 +1,8 @@
 import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWorkflowMetadata, getWritable } from "workflow";
 import { stepCountIs, tool, type ModelMessage, type Tool } from "ai";
-import { analysisPlan } from "../analysis-plan";
+import { rankingCommand } from "../rank-products";
+import { analysisPlan, requiredDatasets } from "../analysis-plan";
 import { inventoryIds, preference } from "../preferences";
 import type { StockEntry } from "../types";
 import { z } from "zod";
@@ -66,10 +67,17 @@ export async function adminFlow(messages: ModelMessage[]) {
   const memory = await openAnalysis(user);
   const showIds = inventoryIds(memory);
   const question = messages.at(-1)?.content;
+  const query = typeof question === "string" ? question : "";
+  const required = requiredDatasets(query);
+  const command = rankingCommand(
+    required.includes("getInventoryStock"),
+    required.includes("getReturnsHistory"),
+    /low[- ]stock/i.test(query),
+  );
   const agent = new WorkflowAgent({
     prepareStep: ({ steps }) =>
       analysisPlan(
-        typeof question === "string" ? question : "",
+        query,
         steps.flatMap((step) =>
           step.content.flatMap((part) =>
             part.type === "tool-result" || part.type === "tool-error"
@@ -96,10 +104,10 @@ export async function adminFlow(messages: ModelMessage[]) {
     Fetch fresh data for each question. When multiple reads are needed, call all available required tools together. If a lookup or calculation fails, say which data is unavailable. Never treat missing data as zero or ask for uploaded exports.
     For rankings fetch the entire relevant population (inventory limit 200, returns limit 500). Use lowStock=true only for low-stock requests. Identify products with the catalog. Use exact ISO date windows for related queries.
     Every back-office result contains a JSON file in your current directory with {data,meta}; samples may be incomplete.
-    Always use bash with Python 3 standard library on these files for arithmetic, aggregates, sorting and joins. Never guess totals.
+    Use rankProducts for requested stock rankings and return rates. It executes a tested Python calculation in Sandbox. Answer from its output directly when sufficient. For other computations use bash with Python 3 standard library on these files for arithmetic, aggregates, sorting and joins. Never guess totals.
     For product return rates sum items[].quantity per productId and divide by sales unitsSold over the same window; exclude zero denominators and state the decision filter.
     For low-stock best sellers join inventory and sales on productId, then rank by unitsSold. Check pagination and limits. Explain truncated data.
-    Cite product names, counts, date ranges, assumptions and limitations. Amounts are cents. Format currency in major units. Be concise. Use plain text. Fetch independent datasets together and prefer one Python command for related calculations.
+    Cite product names, counts, date ranges, assumptions and limitations. Raw API amounts are cents. The rankProducts revenue string is already formatted in major units. Format currency in major units. Be concise. Use plain text. Fetch independent datasets together and prefer one Python command for related calculations.
     Run only read-only analysis of files from this turn. Do not inspect the environment, credentials, memory files or other directories.`,
     tools: {
       ...catalogTools,
@@ -124,6 +132,12 @@ export async function adminFlow(messages: ModelMessage[]) {
         "sales",
         adminReadTools.getSalesAnalytics,
       ),
+      rankProducts: tool({
+        description:
+          "Run the stock and return rankings requested for this turn in Vercel Sandbox.",
+        inputSchema: z.strictObject({}),
+        execute: async () => ({ ...(await compute(command, user)), command }),
+      }),
       bash: tool({
         description:
           "Compute on current JSON files in an isolated Vercel Sandbox. No internet. Run Python with python3 - <<'PY' followed by code and a final PY line. Load JSON using json.load(open(filename)).",

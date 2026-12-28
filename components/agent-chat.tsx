@@ -104,10 +104,10 @@ function RenderPart({
   const label = labels[name] ?? "Store lookup";
   const failed =
     part.state === "output-error" || part.state === "output-denied";
-  if (admin && name === "bash") {
+  if (admin && (name === "bash" || name === "rankProducts")) {
     const input = part.input as { command?: string } | undefined;
     const result = part.output as
-      { exitCode: number; output: string } | undefined;
+      { exitCode: number; output: string; command?: string } | undefined;
     return (
       <details
         className="min-w-0 max-w-full rounded-lg border p-3 text-xs"
@@ -122,7 +122,9 @@ function RenderPart({
               : "Running…"}
         </summary>
         <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all">
-          {input?.command}
+          {result?.command ??
+            input?.command ??
+            "Running product rankings in Python…"}
         </pre>
         <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all">
           {failed ? "Could not run calculation." : result?.output}

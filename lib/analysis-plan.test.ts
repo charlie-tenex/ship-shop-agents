@@ -29,13 +29,13 @@ test("joins require both files from this turn before a calculation", () => {
   ]);
   assert.deepEqual(analysisPlan(question, [inventory, sales]).toolChoice, {
     type: "tool",
-    toolName: "bash",
+    toolName: "rankProducts",
   });
   assert.deepEqual(
     analysisPlan(question, [
       inventory,
       sales,
-      { toolName: "bash", output: { exitCode: 0 } },
+      { toolName: "rankProducts", output: { exitCode: 0 } },
     ]),
     {},
   );
@@ -84,21 +84,16 @@ test("memory and catalog remain available when the question mentions both inputs
   );
 });
 
-test("a terminal step error stops the query and command retries are bounded", () => {
+test("a terminal step error stops the query and a failed report cannot unlock shell access", () => {
   assert.equal(
     analysisPlan(question, [
       { toolName: "getInventoryStock", output: undefined },
     ]).toolChoice,
     "none",
   );
-  const failure = { toolName: "bash", output: { exitCode: 1 } };
-  assert.deepEqual(
-    analysisPlan(question, [inventory, sales, failure]).toolChoice,
-    { type: "tool", toolName: "bash" },
-  );
+  const failure = { toolName: "rankProducts", output: { exitCode: 1 } };
   assert.equal(
-    analysisPlan(question, [inventory, sales, failure, failure, failure])
-      .toolChoice,
+    analysisPlan(question, [inventory, sales, failure]).toolChoice,
     "none",
   );
 });
