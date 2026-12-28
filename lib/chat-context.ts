@@ -35,6 +35,7 @@ export function chatHistory(messages: UIMessage[]) {
 }
 
 export function hasFinalAnswer(message: UIMessage) {
+  if (message.role !== "assistant") return false;
   const last = message.parts.findLast(
     (part) => isToolUIPart(part) || (part.type === "text" && part.text.trim()),
   );

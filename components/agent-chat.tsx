@@ -282,7 +282,7 @@ function Panel({
   const busy = status === "submitted" || status === "streaming";
   const last = messages.at(-1);
   const incomplete =
-    !busy && last?.role === "assistant" && !hasFinalAnswer(last);
+    !busy && last !== undefined && !hasFinalAnswer(last);
   function send(text: string) {
     if (busy || !text.trim() || text.length > 4000) return;
     setInput("");

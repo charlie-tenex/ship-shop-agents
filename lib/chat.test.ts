@@ -114,3 +114,14 @@ test("a completed tool after a preamble still needs a final answer", () => {
   message.parts.push({ type: "text", text: "Two products matched." });
   assert.equal(hasFinalAnswer(message), true);
 });
+
+test("a stream that ends after only the user prompt is incomplete", () => {
+  assert.equal(
+    hasFinalAnswer({
+      role: "user",
+      id: "prompt",
+      parts: [{ type: "text", text: "Check stock" }],
+    }),
+    false,
+  );
+});
