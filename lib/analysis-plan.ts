@@ -76,3 +76,20 @@ export function analysisPlan(question: string, results: Result[]) {
   }
   return {};
 }
+
+// The model may default to approved or completed returns even when the
+// question asks for every decision. Apply only the requested restrictions.
+export function rateFilters<
+  T extends { decision?: string; status?: string; limit?: number },
+>(question: string, input: T) {
+  if (!requiredDatasets(question).includes("getReturnsHistory")) return input;
+  const filters = { ...input, limit: 500 };
+  if (
+    /\ball decisions\b/i.test(question) ||
+    !/\b(approved|rejected|needs[_ ]info)\b/i.test(question)
+  )
+    delete filters.decision;
+  if (!/\b(pending|processing|completed)\b/i.test(question))
+    delete filters.status;
+  return filters;
+}

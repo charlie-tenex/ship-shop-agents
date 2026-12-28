@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analysisPlan } from "./analysis-plan";
+import { analysisPlan, rateFilters } from "./analysis-plan";
 
 const question =
   "Join inventory with sales for Nov 28 to Dec 28 2026 in Python. Which low-stock product sold most units?";
@@ -96,4 +96,23 @@ test("a terminal step error stops the query and a failed report cannot unlock sh
     analysisPlan(question, [inventory, sales, failure]).toolChoice,
     "none",
   );
+});
+
+test("return rates use all decisions and statuses unless explicitly filtered", () => {
+  const input = {
+    from: "2026-11-28",
+    to: "2026-12-28",
+    decision: "approved",
+    status: "completed",
+    limit: 8,
+  };
+  assert.deepEqual(
+    rateFilters("highest product return rates, all decisions", input),
+    { from: input.from, to: input.to, limit: 500 },
+  );
+  assert.deepEqual(rateFilters("approved completed return rates", input), {
+    ...input,
+    limit: 500,
+  });
+  assert.deepEqual(rateFilters("latest returns", input), input);
 });

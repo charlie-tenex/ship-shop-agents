@@ -2,7 +2,7 @@ import { WorkflowAgent, type ModelCallStreamPart } from "@ai-sdk/workflow";
 import { getWorkflowMetadata, getWritable } from "workflow";
 import { stepCountIs, tool, type ModelMessage, type Tool } from "ai";
 import { rankingCommand } from "../rank-products";
-import { analysisPlan, requiredDatasets } from "../analysis-plan";
+import { analysisPlan, rateFilters, requiredDatasets } from "../analysis-plan";
 import { inventoryIds, preference } from "../preferences";
 import type { StockEntry } from "../types";
 import { z } from "zod";
@@ -20,13 +20,14 @@ function dataset<I, O>(
   name: string,
   source: Tool<I, O>,
   showIds = false,
+  normalize: (input: I) => I = (input) => input,
 ) {
   return tool<I, unknown, Record<string, unknown>>({
     description: source.description,
     inputSchema: source.inputSchema,
     execute: async (input: I, options) => {
       const execute = source.execute!;
-      const result = await execute(input, options);
+      const result = await execute(normalize(input), options);
       if (
         !result ||
         typeof result !== "object" ||
@@ -126,6 +127,8 @@ export async function adminFlow(messages: ModelMessage[]) {
         user,
         "returns",
         adminReadTools.getReturnsHistory,
+        false,
+        (input) => rateFilters(query, input),
       ),
       getSalesAnalytics: dataset(
         user,
